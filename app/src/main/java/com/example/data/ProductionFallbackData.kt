@@ -1,0 +1,200 @@
+package com.example.data
+
+object ProductionFallbackData {
+    val dramas = listOf(
+        Drama(
+            id = 1,
+            title = "Vua Bài Tái Sinh(Phiên bản lồng tiếng)",
+            coverUrl = "https://images.unsplash.com/photo-1511512578047-dfb367046420?w=500&auto=format&fit=crop&q=60",
+            description = "Vua bài thế giới bất ngờ quy ẩn giang hồ nay tái xuất để báo thù cho người thân. Từng trận đấu bài căng thẳng cân não, những màn tráo bài đỉnh cao khuynh đảo giới hắc đạo.",
+            category = "Phổ biến",
+            rating = 4.9,
+            views = "2.5M",
+            episodesCount = 6,
+            isHot = true,
+            isTrending = true,
+            author = "MovieBox Studio",
+            isDubbed = true,
+            subtag = "Báo thù"
+        ),
+        Drama(
+            id = 2,
+            title = "Trận Chiến Tranh Giành Nữ Hoàng Thời Trang",
+            coverUrl = "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=500&auto=format&fit=crop&q=60",
+            description = "Nữ hoàng thời trang bị chính người chị em thân thiết hãm hại, cướp đoạt thiết kế và thương hiệu tỷ đô. Trở lại từ vũng bùn, cô quyết tâm giành lại tất cả những gì thuộc về mình.",
+            category = "Phổ biến",
+            rating = 4.8,
+            views = "1.8M",
+            episodesCount = 5,
+            isHot = true,
+            isTrending = false,
+            author = "Revenge Team",
+            isDubbed = false,
+            subtag = "Báo thù"
+        ),
+        Drama(
+            id = 3,
+            title = "Thiên Kim Thật Là Học Bá(Phiên bản lồng tiếng)",
+            coverUrl = "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=500&auto=format&fit=crop&q=60",
+            description = "Thiên kim tiểu thư thật bị đánh tráo từ nhỏ, phải sống trong nghèo khó. Khi trở về gia đình, cô bị khinh thường cho đến khi lộ diện là thủ khoa đại học quốc tế, học bá IQ 200.",
+            category = "Phổ biến",
+            rating = 4.9,
+            views = "3.2M",
+            episodesCount = 5,
+            isHot = true,
+            isTrending = true,
+            author = "MovieBox Studio",
+            isDubbed = true,
+            subtag = "Báo thù"
+        ),
+        Drama(
+            id = 4,
+            title = "Phản Kích Dịu Dàng",
+            coverUrl = "https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=500&auto=format&fit=crop&q=60",
+            description = "Cuộc lột xác ngoạn mục của cô vợ hiền lành sau khi bị chồng và trà xanh phản bội dồn vào đường cùng. Sự phản kháng dịu dàng nhưng cực kỳ thâm sâu khiến đối thủ không kịp trở tay.",
+            category = "Mới nhất",
+            rating = 4.7,
+            views = "950K",
+            episodesCount = 5,
+            isHot = false,
+            isTrending = false,
+            author = "Hào Môn Kịch",
+            isDubbed = false,
+            subtag = "Thay da đổi thịt"
+        ),
+        Drama(
+            id = 5,
+            title = "Tôi Thấy Đếm Ngược Thời Gian(Phiên bản lồng tiếng)",
+            coverUrl = "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=500&auto=format&fit=crop&q=60",
+            description = "Trùng sinh sau tai nạn thảm khốc, anh bỗng nhìn thấy chiếc đồng hồ đếm ngược thời gian sống trên đầu mỗi người. Nhờ khả năng này, anh bắt đầu lật ngược ván cờ vận mệnh cứu gia đình.",
+            category = "Mới nhất",
+            rating = 4.8,
+            views = "1.5M",
+            episodesCount = 5,
+            isHot = true,
+            isTrending = true,
+            author = "SciFi Team",
+            isDubbed = true,
+            subtag = "Báo thù"
+        ),
+        Drama(
+            id = 6,
+            title = "Xe Tải Của Tôi Nghiền Nát Mọi Thứ",
+            coverUrl = "https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?w=500&auto=format&fit=crop&q=60",
+            description = "Sở hữu hệ thống nâng cấp xe tải huyền thoại từ tương lai, một tài xế bình thường bắt đầu nghiền nát mọi chướng ngại vật của các gia tộc siêu cấp hống hách.",
+            category = "Sắp ra mắt",
+            rating = 4.6,
+            views = "2.1M",
+            episodesCount = 5,
+            isHot = false,
+            isTrending = false,
+            author = "Hài Hước Studio",
+            isDubbed = false,
+            subtag = "Bí ẩn thân phận"
+        ),
+        Drama(
+            id = 7,
+            title = "Chiến Long Lệnh(Phiên bản lồng tiếng)",
+            coverUrl = "https://images.unsplash.com/photo-1534447677768-be436bb09401?w=500&auto=format&fit=crop&q=60",
+            description = "Vị thần tối cao sở hữu Chiến Long Lệnh quy lai chốn đô thị, một cái búng tay khuynh đảo vạn gia tộc để đòi lại nợ máu năm xưa cho cha mẹ nuôi.",
+            category = "Sắp ra mắt",
+            rating = 4.95,
+            views = "4.2M",
+            episodesCount = 5,
+            isHot = true,
+            isTrending = true,
+            author = "Võ Lâm Vương",
+            isDubbed = true,
+            subtag = "Báo thù"
+        ),
+        Drama(
+            id = 8,
+            title = "Chiếc Lồng Giam Nhân Danh Tình Yêu",
+            coverUrl = "https://images.unsplash.com/photo-1518199266791-5375a83190b7?w=500&auto=format&fit=crop&q=60",
+            description = "Hợp đồng hôn nhân khắc nghiệt trói buộc hai con người ghét bỏ nhau. Họ giam hãm nhau trong trò chơi ái tình nguy hiểm nhưng ngọt ngào đầy u uẩn.",
+            category = "Nữ giới",
+            rating = 4.5,
+            views = "1.1M",
+            episodesCount = 5,
+            isHot = false,
+            isTrending = false,
+            author = "Ngọt Sủng Studio",
+            isDubbed = false,
+            subtag = "Báo thù"
+        ),
+        Drama(
+            id = 9,
+            title = "Tiểu Thư Chính Hiệu Trở Lại(Phiên bản lồng tiếng)",
+            coverUrl = "https://images.unsplash.com/photo-1513151233558-d860c5398176?w=500&auto=format&fit=crop&q=60",
+            description = "Trở về gia tộc sau 20 năm thất lạc, cô con gái thực sự lập tức dẹp loạn đám giả mạo mưu mô xảo quyệt và lấy lại gia sản hàng chục nghìn tỷ đồng.",
+            category = "Nữ giới",
+            rating = 4.9,
+            views = "3.8M",
+            episodesCount = 6,
+            isHot = true,
+            isTrending = true,
+            author = "MovieBox Studio",
+            isDubbed = true,
+            subtag = "Nhận thưởng",
+            overlayBadge = "Nhận thưởng"
+        ),
+        Drama(
+            id = 10,
+            title = "Đại Chúa Tể(Hoạt Hình 3D)",
+            coverUrl = "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=500&auto=format&fit=crop&q=60",
+            description = "Đại thiên thế giới, vạn tộc lâm lập, quần hùng hội tụ. Thiếu niên Mục Trần bước ra từ Bắc Linh cảnh, nắm giữ vạn vật tiến vào con đường chúa tể.",
+            category = "Hoạt hình",
+            rating = 4.9,
+            views = "5.5M",
+            episodesCount = 6,
+            isHot = true,
+            isTrending = true,
+            author = "MovieBox Anime",
+            isDubbed = true,
+            subtag = "Huyền huyễn"
+        ),
+        Drama(
+            id = 11,
+            title = "Đấu Phá Thương Khung(Hoạt Hình 3D)",
+            coverUrl = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&auto=format&fit=crop&q=60",
+            description = "Tiêu Viêm từ thiên tài bỗng hóa phế vật, chịu đủ sỉ nhục từ gia tộc và người ngoài. Với sự chỉ dẫn của Dược Lão, anh bước lên con đường tu luyện dị hỏa chấn động đại lục.",
+            category = "Hoạt hình",
+            rating = 4.95,
+            views = "6.2M",
+            episodesCount = 6,
+            isHot = true,
+            isTrending = true,
+            author = "MovieBox Anime",
+            isDubbed = true,
+            subtag = "Tu tiên"
+        ),
+        Drama(
+            id = 12,
+            title = "Thế Giới Hoàn Mỹ(Hoạt Hình 3D)",
+            coverUrl = "https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=500&auto=format&fit=crop&q=60",
+            description = "Thiếu niên Thạch Hạo trời sinh chí tôn cốt bị người khác đào đoạt, trải qua vô vàn gian nan rèn luyện cơ thể tinh thần, quyết chiến chư thiên vạn giới cứu rỗi nhân loại.",
+            category = "Hoạt hình",
+            rating = 4.8,
+            views = "4.8M",
+            episodesCount = 6,
+            isHot = false,
+            isTrending = true,
+            author = "MovieBox Anime",
+            isDubbed = false,
+            subtag = "Huyền huyễn"
+        )
+    )
+
+    val episodes = mapOf(
+        1 to listOf(
+            Episode(1, 1, 1, "Vua Bài Tái Xuất", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4", "01:15", false),
+            Episode(2, 1, 2, "Trận Quyết Đấu Đầu Tiên", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4", "01:30", false),
+            Episode(3, 1, 3, "Thủ Đoạn Đen Tối", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4", "01:22", false),
+            Episode(4, 1, 4, "Gặp Lại Cố Nhân", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4", "01:45", true),
+            Episode(5, 1, 5, "Cạm Bẫy Sòng Bài", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4", "02:05", true),
+            Episode(6, 1, 6, "Chung Kết Định Mệnh", "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4", "02:30", true)
+        )
+    )
+
+    val categories = listOf("Tất cả", "Phổ biến", "Mới nhất", "Sắp ra mắt", "Nữ giới", "Nam giới")
+}

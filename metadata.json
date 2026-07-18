@@ -1,0 +1,6 @@
+{
+  "name": "MovieBox",
+  "description": "Ứng dụng xem phim ngắn chất lượng cao MovieBox với nhiều kịch bản hấp dẫn lôi cuốn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
