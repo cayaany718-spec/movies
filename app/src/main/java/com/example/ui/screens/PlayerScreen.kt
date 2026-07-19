@@ -798,6 +798,17 @@ fun PlayerScreen(
                             indication = null
                         ) {
                             Toast.makeText(context, viewModel.getString("toast_share_copied"), Toast.LENGTH_SHORT).show()
+                            try {
+                                val sendIntent = android.content.Intent().apply {
+                                    action = android.content.Intent.ACTION_SEND
+                                    putExtra(android.content.Intent.EXTRA_TEXT, "Xem phim \"${drama.title}\" cực hay trên ứng dụng FreeReels tại: https://example.com/drama/${drama.id}")
+                                    type = "text/plain"
+                                }
+                                val shareIntent = android.content.Intent.createChooser(sendIntent, null)
+                                context.startActivity(shareIntent)
+                            } catch (e: Exception) {
+                                e.printStackTrace()
+                            }
                         }
                 ) {
                     Box(

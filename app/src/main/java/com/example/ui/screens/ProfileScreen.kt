@@ -86,6 +86,16 @@ fun ProfileScreen(
     val googleWebClientId by viewModel.googleWebClientId.collectAsStateWithLifecycle()
 
     // Observe dynamic app update toast messages
+    var isSendingEmail by remember { mutableStateOf(false) }
+    var sendViaGmail by remember { mutableStateOf(true) }
+    val authRecoveryLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            Toast.makeText(context, "Đã cấp quyền Gmail! Vui lòng gửi lại phản hồi để hoàn tất.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     val updateCheckMessage by viewModel.updateCheckMessage.collectAsStateWithLifecycle()
     LaunchedEffect(updateCheckMessage) {
         updateCheckMessage?.let { msg ->
@@ -109,12 +119,13 @@ fun ProfileScreen(
 
     // Real Google Sign-In Play Services SDK setup for high compatibility
     val googleSignInClient = remember(googleWebClientId) {
-        val targetClientId = if (!googleWebClientId.isNullOrBlank()) googleWebClientId!! else "820443327477-ttt31uen6kb6ckt5e707bst7v8qk2pud.apps.googleusercontent.com"
+        val targetClientId = if (!googleWebClientId.isNullOrBlank()) googleWebClientId!! else "992596697937-5cbv27darmgj3prnhfhv463584tu3o7r.apps.googleusercontent.com"
         val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
             com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
         )
             .requestIdToken(targetClientId)
             .requestEmail()
+            .requestScopes(com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/gmail.send"))
             .build()
         com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
     }
@@ -286,7 +297,7 @@ fun ProfileScreen(
                         onClick = {
                             coroutineScope.launch {
                                 try {
-                                    val targetClientId = if (!googleWebClientId.isNullOrBlank()) googleWebClientId!! else "820443327477-ttt31uen6kb6ckt5e707bst7v8qk2pud.apps.googleusercontent.com"
+                                    val targetClientId = if (!googleWebClientId.isNullOrBlank()) googleWebClientId!! else "992596697937-5cbv27darmgj3prnhfhv463584tu3o7r.apps.googleusercontent.com"
                                     val credentialManager = androidx.credentials.CredentialManager.create(context)
                                     val googleIdOption = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
                                         .setFilterByAuthorizedAccounts(false)
@@ -1498,25 +1509,98 @@ fun ProfileScreen(
                             unfocusedBorderColor = BorderColor,
                             focusedContainerColor = SurfaceVariant,
                             unfocusedContainerColor = SurfaceVariant
-                        )
+                        ),
+                        enabled = !isSendingEmail
                     )
+                    
+                    if (isLoggedIn) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { sendViaGmail = !sendViaGmail }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Checkbox(
+                                checked = sendViaGmail,
+                                onCheckedChange = { sendViaGmail = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = PrimaryCoral,
+                                    uncheckedColor = Color.Gray,
+                                    checkmarkColor = Color.White
+                                )
+                            )
+                            Column {
+                                Text(
+                                    text = "Đồng bộ Gmail chính chủ",
+                                    fontSize = 12.sp,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Gửi qua Gmail thật của bạn để nhận phản hồi từ quản trị viên.",
+                                    fontSize = 10.sp,
+                                    color = Color.White.copy(alpha = 0.5f)
+                                )
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (feedbackText.isNotBlank()) {
+                        if (feedbackText.isBlank()) {
+                            Toast.makeText(context, viewModel.getString("toast_feedback_empty"), Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        
+                        if (isLoggedIn && sendViaGmail) {
+                            isSendingEmail = true
+                            viewModel.sendFeedbackViaGmail(
+                                context = context,
+                                subject = "📧 PHẢN HỒI NGƯỜI DÙNG - MOVIEBOX",
+                                body = "Nội dung phản hồi từ tài khoản của bạn:\n\n$feedbackText\n\n--\nThông tin người dùng: ID ${currentUserProfile?.id ?: "N/A"}, Nickname: ${currentUserProfile?.nickname ?: "N/A"}"
+                            ) { success, errorMsg ->
+                                isSendingEmail = false
+                                if (success) {
+                                    feedbackText = ""
+                                    showHelpDialog = false
+                                    Toast.makeText(context, "Phản hồi đã được gửi thật bằng tài khoản Gmail của bạn thành công! 🎉", Toast.LENGTH_LONG).show()
+                                } else {
+                                    if (errorMsg != null && errorMsg.startsWith("RECOVERABLE_AUTH_ERROR|")) {
+                                        val uriStr = errorMsg.substringAfter("|")
+                                        try {
+                                            val intent = android.content.Intent.parseUri(uriStr, 0)
+                                            authRecoveryLauncher.launch(intent)
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Lỗi yêu cầu xác thực Gmail: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                                        }
+                                    } else {
+                                        Toast.makeText(context, errorMsg ?: "Lỗi kết nối Gmail API.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            }
+                        } else {
                             feedbackText = ""
                             showHelpDialog = false
                             Toast.makeText(context, viewModel.getString("toast_feedback_success"), Toast.LENGTH_LONG).show()
-                        } else {
-                            Toast.makeText(context, viewModel.getString("toast_feedback_empty"), Toast.LENGTH_SHORT).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PrimaryCoral),
+                    enabled = !isSendingEmail,
                     modifier = Modifier.testTag("submit_feedback_button")
                 ) {
-                    Text(viewModel.getString("dialog_feedback_submit"))
+                    if (isSendingEmail) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(viewModel.getString("dialog_feedback_submit"))
+                    }
                 }
             },
             dismissButton = {

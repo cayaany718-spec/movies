@@ -65,7 +65,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
     private val _downloadProgress = MutableStateFlow(0f)
     val downloadProgress = _downloadProgress.asStateFlow()
     
-    private val _googleWebClientId = MutableStateFlow<String?>("820443327477-ttt31uen6kb6ckt5e707bst7v8qk2pud.apps.googleusercontent.com")
+    private val _googleWebClientId = MutableStateFlow<String?>("992596697937-5cbv27darmgj3prnhfhv463584tu3o7r.apps.googleusercontent.com")
     val googleWebClientId = _googleWebClientId.asStateFlow()
     
     var dramasConfigUrl = "https://raw.githubusercontent.com/tranbi200000/moviebox-configs/main/dramas.json"
@@ -375,6 +375,74 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                 android.util.Log.d("DramaViewModel", "FormSubmit email alert sent. Response: $responseCode")
             } catch (e: Exception) {
                 android.util.Log.e("DramaViewModel", "Failed to send real security email", e)
+            }
+        }
+    }
+
+    fun sendFeedbackViaGmail(
+        context: android.content.Context,
+        subject: String,
+        body: String,
+        onResult: (Boolean, String?) -> Unit
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val account = com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(context)
+                if (account == null || account.account == null) {
+                    onResult(false, "Vui lòng đăng nhập bằng Google trước khi sử dụng tính năng Gmail.")
+                    return@launch
+                }
+                
+                val scope = "oauth2:https://www.googleapis.com/auth/gmail.send"
+                val token = com.google.android.gms.auth.GoogleAuthUtil.getToken(context, account.account!!, scope)
+                
+                if (token.isNullOrBlank()) {
+                    onResult(false, "Không thể lấy mã truy cập Gmail.")
+                    return@launch
+                }
+                
+                val userEmail = account.email ?: "me"
+                val recipient = "tranbi200000@gmail.com"
+                
+                val emailContent = "From: $userEmail\r\n" +
+                        "To: $recipient\r\n" +
+                        "Subject: $subject\r\n" +
+                        "Content-Type: text/plain; charset=UTF-8\r\n\r\n" +
+                        body
+                
+                val rawBase64 = android.util.Base64.encodeToString(
+                    emailContent.toByteArray(Charsets.UTF_8),
+                    android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
+                ).trim()
+                
+                val url = URL("https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.doOutput = true
+                
+                val jsonParam = JSONObject()
+                jsonParam.put("raw", rawBase64)
+                
+                conn.outputStream.use { os ->
+                    val input = jsonParam.toString().toByteArray(Charsets.UTF_8)
+                    os.write(input, 0, input.size)
+                }
+                
+                val responseCode = conn.responseCode
+                if (responseCode == 200 || responseCode == 201) {
+                    onResult(true, null)
+                } else {
+                    val errorBody = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: "Lỗi $responseCode"
+                    onResult(false, "Lỗi gửi email: $errorBody")
+                }
+            } catch (e: com.google.android.gms.auth.UserRecoverableAuthException) {
+                e.printStackTrace()
+                onResult(false, "RECOVERABLE_AUTH_ERROR|${e.intent?.toUri(0)}")
+            } catch (e: Exception) {
+                e.printStackTrace()
+                onResult(false, e.localizedMessage ?: "Lỗi không xác định khi kết nối Gmail API.")
             }
         }
     }
