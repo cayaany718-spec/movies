@@ -1094,28 +1094,6 @@ fun ProfileScreen(
                         )
                     }
 
-                    if (notificationsEnabled) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    viewModel.sendNewMovieNotification("Cô Vợ Đảm Đang Của Tổng Tài", "Kịch tính")
-                                    Toast.makeText(context, "Đã gửi thông báo thử nghiệm! 🔔", Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "🔔 Nhấn để thử thông báo",
-                                fontSize = 12.sp,
-                                color = PrimaryCoral,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Divider(color = BorderColor.copy(alpha = 0.5f))
-                    }
-
                     Divider(color = BorderColor)
 
                     // Help and feedback button

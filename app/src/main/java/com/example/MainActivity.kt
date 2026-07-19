@@ -28,6 +28,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.AppNavigation
 import com.example.ui.PaymentDialog
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.ExistingPeriodicWorkPolicy
+import java.util.concurrent.TimeUnit
+import com.example.worker.NewMovieCheckWorker
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.PrimaryCoral
 import com.example.viewmodel.DramaViewModel
@@ -49,6 +54,21 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    
+    // Register continuous background check for new movies via WorkManager
+    try {
+        val workRequest = PeriodicWorkRequestBuilder<NewMovieCheckWorker>(
+            15, TimeUnit.MINUTES // Minimum background execution interval on Android
+        ).build()
+        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
+            "NewMovieCheckWork",
+            ExistingPeriodicWorkPolicy.KEEP,
+            workRequest
+        )
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+
     setContent {
       val viewModel: DramaViewModel = viewModel()
       // Listen to language changes dynamically for instant navbar and font updates
