@@ -19,6 +19,8 @@ class DramaRepository(context: Context) {
         dynamicEpisodes = episodes
     }
 
+    fun getEpisodesMap(): Map<Int, List<Episode>> = dynamicEpisodes
+
     // 1. Get static list of dramas
     fun getDramas(): List<Drama> = dynamicDramas
 
@@ -128,6 +130,16 @@ class DramaRepository(context: Context) {
             userBalanceDao.updateBalance(updatedBalance)
             // Add to unlocked list
             unlockedEpisodeDao.insertUnlock(UnlockedEpisodeEntity(compositeId))
+            return true
+        }
+        return false
+    }
+
+    suspend fun deductCoins(amount: Int): Boolean {
+        val balance = userBalanceDao.getBalance() ?: UserBalanceEntity()
+        if (balance.coins >= amount) {
+            val updatedBalance = balance.copy(coins = balance.coins - amount)
+            userBalanceDao.updateBalance(updatedBalance)
             return true
         }
         return false

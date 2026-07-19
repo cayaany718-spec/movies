@@ -48,6 +48,9 @@ fun AppNavigation(
                         launchSingleTop = true
                         restoreState = true
                     }
+                },
+                onNavigateToMultiverse = {
+                    navController.navigate("multiverse")
                 }
             )
         }
@@ -116,6 +119,14 @@ fun AppNavigation(
                 onNavigateToDetail = { dramaId ->
                     navController.navigate("detail/$dramaId")
                 }
+            )
+        }
+
+        // AI Multiverse Screen
+        composable("multiverse") {
+            MultiverseScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
     }

@@ -464,6 +464,9 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
             repository.initializeBalanceIfNeeded()
         }
 
+        // Load persisted ratings and reviews
+        loadSavedReviews()
+
         // 3. Initialize default drama and episode for the Reels tab so it plays immediately
         val defaultDrama = _allDramas.value.firstOrNull { it.isTrending } ?: _allDramas.value.firstOrNull()
         if (defaultDrama != null) {
@@ -842,6 +845,13 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deductCoins(amount: Int, onSuccess: () -> Unit, onFailure: () -> Unit) {
+        viewModelScope.launch {
+            val success = repository.deductCoins(amount)
+            if (success) onSuccess() else onFailure()
+        }
+    }
+
     fun adminSetCoins(amount: Int) {
         viewModelScope.launch {
             repository.adminSetCoins(amount)
@@ -899,6 +909,115 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
         _commentsMap.value = updatedMap
     }
 
+    private val _userReviewsMap = MutableStateFlow<Map<Int, List<UserReview>>>(emptyMap())
+    val userReviewsMap = _userReviewsMap.asStateFlow()
+
+    fun loadSavedReviews() {
+        val prefs = getApplication<Application>().getSharedPreferences("user_reviews_persist", android.content.Context.MODE_PRIVATE)
+        val map = mutableMapOf<Int, List<UserReview>>()
+        for (drama in _allDramas.value) {
+            val jsonStr = prefs.getString("reviews_${drama.id}", null)
+            if (jsonStr != null) {
+                try {
+                    val arr = JSONArray(jsonStr)
+                    val list = mutableListOf<UserReview>()
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        list.add(
+                            UserReview(
+                                id = obj.getInt("id"),
+                                author = obj.getString("author"),
+                                rating = obj.getInt("rating"),
+                                text = obj.getString("text"),
+                                timestamp = obj.getString("timestamp"),
+                                avatarEmoji = obj.optString("avatarEmoji", "🐱")
+                            )
+                        )
+                    }
+                    map[drama.id] = list
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            } else {
+                // Default reviews to make the app populated and lively!
+                val defaultList = when (drama.id) {
+                    1 -> listOf(
+                        UserReview(1, "Phương Thảo 🌸", 5, "Bộ kịch hay nhất tháng này luôn á! Nữ chính siêu đáng yêu, diễn xuất tự nhiên xỉu 💖", "1 ngày trước", "🦊"),
+                        UserReview(2, "Minh Khôi 🦁", 4, "Rất thích cốt truyện, nhưng mong ra tập nhanh hơn nha app ơi! ⭐⭐⭐⭐", "2 ngày trước", "🦁")
+                    )
+                    2 -> listOf(
+                        UserReview(1, "Kiều Trang 👑", 5, "Nữ cường trùng sinh vả mặt cực gắt, xem phê thực sự! 👑✨", "12 giờ trước", "🦊"),
+                        UserReview(2, "Thế Anh 🐼", 4, "Nam chính ban đầu hơi lạnh lùng nhưng sau này ngọt ngào quá xá.", "1 ngày trước", "🐼")
+                    )
+                    3 -> listOf(
+                        UserReview(1, "Hải Nam 🐸", 5, "Thần y xuống núi bá đạo thật sự, phong cách võ lâm hài hước rất giải trí!", "3 giờ trước", "🐸"),
+                        UserReview(2, "Quỳnh Chi 🐹", 5, "Xem cười rớt hàm luôn á, đề cử mọi người nên xem bộ này nha! 😂🍿", "1 ngày trước", "🐹")
+                    )
+                    4 -> listOf(
+                        UserReview(1, "Yến Vy 🐰", 5, "Coi cảnh vả mặt gia đình chồng cũ siêu đã cái nư! Rất xứng đáng 5 sao!", "30 phút trước", "🐰"),
+                        UserReview(2, "Đăng Khoa 🐵", 4, "Nữ chủ tịch ngầu bá cháy, cốt truyện lôi cuốn lắm.", "3 ngày trước", "🐵")
+                    )
+                    else -> emptyList()
+                }
+                map[drama.id] = defaultList
+            }
+        }
+        _userReviewsMap.value = map
+    }
+
+    fun addUserReview(dramaId: Int, author: String, rating: Int, text: String, avatarEmoji: String = "🐱") {
+        val currentList = _userReviewsMap.value[dramaId] ?: emptyList()
+        val nextId = (currentList.maxOfOrNull { it.id } ?: 0) + 1
+        val newReview = UserReview(
+            id = nextId,
+            author = author,
+            rating = rating,
+            text = text,
+            timestamp = "Vừa xong",
+            avatarEmoji = avatarEmoji
+        )
+        val updatedList = listOf(newReview) + currentList
+        val updatedMap = _userReviewsMap.value.toMutableMap()
+        updatedMap[dramaId] = updatedList
+        _userReviewsMap.value = updatedMap
+
+        // Persist to SharedPreferences
+        val prefs = getApplication<Application>().getSharedPreferences("user_reviews_persist", android.content.Context.MODE_PRIVATE)
+        try {
+            val arr = JSONArray()
+            for (rev in updatedList) {
+                val obj = JSONObject().apply {
+                    put("id", rev.id)
+                    put("author", rev.author)
+                    put("rating", rev.rating)
+                    put("text", rev.text)
+                    put("timestamp", rev.timestamp)
+                    put("avatarEmoji", rev.avatarEmoji)
+                }
+                arr.put(obj)
+            }
+            prefs.edit().putString("reviews_$dramaId", arr.toString()).apply()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        // Dynamically update drama rating average in real-time!
+        val sum = updatedList.sumOf { it.rating.toDouble() }
+        val avg = (sum / updatedList.size)
+        // round to 1 decimal place, e.g. 4.8
+        val roundedAvg = Math.round(avg * 10.0) / 10.0
+        
+        val updatedDramas = _allDramas.value.map { d ->
+            if (d.id == dramaId) {
+                d.copy(rating = roundedAvg)
+            } else {
+                d
+            }
+        }
+        _allDramas.value = updatedDramas
+        repository.setDynamicData(updatedDramas, repository.getEpisodesMap())
+    }
+
     // Static initial comments for each drama
     private fun initialComments(): Map<Int, List<Comment>> {
         return mapOf(
@@ -934,3 +1053,13 @@ data class Comment(
     val timestamp: String,
     val likes: Int
 )
+
+data class UserReview(
+    val id: Int,
+    val author: String,
+    val rating: Int,
+    val text: String,
+    val timestamp: String,
+    val avatarEmoji: String = "🐱"
+)
+

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,6 +80,14 @@ fun DetailScreen(
     val unlockedList by viewModel.unlockedEpisodes.collectAsStateWithLifecycle()
 
     val scrollState = rememberScrollState()
+
+    val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
+    val userProfile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val reviewsMap by viewModel.userReviewsMap.collectAsStateWithLifecycle()
+    val dramaReviews = remember(dramaId, reviewsMap) { reviewsMap[dramaId] ?: emptyList() }
+
+    var userRatingInput by remember { mutableStateOf(5) }
+    var reviewTextInput by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -470,6 +479,268 @@ fun DetailScreen(
                         if (emptyCount > 0) {
                             for (i in 0 until emptyCount) {
                                 Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            // RATINGS & REVIEWS SECTION
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                // Header Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = "Rating",
+                            tint = PrimaryGold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = viewModel.getString("reviews_title"),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    // Display Average Rating
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(PrimaryCoral.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "⭐ ${drama.rating}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryCoral
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "(${dramaReviews.size})",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Write Review Input Block
+                if (isLoggedIn) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.05f)), RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = viewModel.getString("rate_this_drama"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        // Interactive 5-Star Row
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (i in 1..5) {
+                                val isSelected = i <= userRatingInput
+                                Icon(
+                                    imageVector = Icons.Default.Star,
+                                    contentDescription = null,
+                                    tint = if (isSelected) PrimaryGold else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clickable { userRatingInput = i }
+                                )
+                            }
+                        }
+
+                        // Text input field
+                        OutlinedTextField(
+                            value = reviewTextInput,
+                            onValueChange = { reviewTextInput = it },
+                            placeholder = { Text(viewModel.getString("review_placeholder"), fontSize = 13.sp) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            maxLines = 4,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryCoral,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f),
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                                unfocusedContainerColor = Color.Transparent
+                            )
+                        )
+
+                        // Submit Button
+                        val submitInteraction = remember { MutableInteractionSource() }
+                        val isSubmitPressed by submitInteraction.collectIsPressedAsState()
+                        val submitScale by animateFloatAsState(
+                            targetValue = if (isSubmitPressed) 0.95f else 1.0f,
+                            animationSpec = spring(stiffness = 500f),
+                            label = "submitScale"
+                        )
+
+                        Button(
+                            onClick = {
+                                val trimmed = reviewTextInput.trim()
+                                if (trimmed.isEmpty()) {
+                                    Toast.makeText(context, viewModel.getString("toast_review_empty"), Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val nickname = userProfile?.nickname ?: "Người xem 🦊"
+                                    val emoji = userProfile?.avatarEmoji ?: "🦊"
+                                    viewModel.addUserReview(dramaId, nickname, userRatingInput, trimmed, emoji)
+                                    reviewTextInput = ""
+                                    userRatingInput = 5
+                                    Toast.makeText(context, viewModel.getString("toast_review_success"), Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            interactionSource = submitInteraction,
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .height(38.dp)
+                                .graphicsLayer {
+                                    scaleX = submitScale
+                                    scaleY = submitScale
+                                },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryCoral),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = viewModel.getString("submit_review"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                } else {
+                    // Logged out CTA
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PrimaryCoral.copy(alpha = 0.05f), RoundedCornerShape(12.dp))
+                            .border(BorderStroke(1.dp, PrimaryCoral.copy(alpha = 0.1f)), RoundedCornerShape(12.dp))
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "💌 ${viewModel.getString("write_review_login")}",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = PrimaryCoral,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Reviews List
+                if (dramaReviews.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = viewModel.getString("empty_reviews"),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        for (review in dramaReviews) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.06f)), RoundedCornerShape(14.dp))
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                // Rounded Avatar Emoji Box
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .background(PrimaryCoral.copy(alpha = 0.08f), CircleShape)
+                                        .border(1.dp, PrimaryCoral.copy(alpha = 0.15f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(review.avatarEmoji, fontSize = 18.sp)
+                                }
+
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = review.author,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = review.timestamp,
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(2.dp))
+
+                                    // Display stars rating
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        for (i in 1..5) {
+                                            Icon(
+                                                imageVector = Icons.Default.Star,
+                                                contentDescription = null,
+                                                tint = if (i <= review.rating) PrimaryGold else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    Text(
+                                        text = review.text,
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                                    )
+                                }
                             }
                         }
                     }

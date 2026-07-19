@@ -162,7 +162,19 @@ object Localization {
             "btn_select_episode" to "Chọn tập",
             "btn_share" to "Chia sẻ",
             "episode_locked_desc" to "Mở khóa vĩnh viễn tập này chỉ với 10 xu để ủng hộ nhà phát hành phim.",
-            "watch_ad_30" to "Xem quảng cáo (+30 xu)"
+            "watch_ad_30" to "Xem quảng cáo (+30 xu)",
+            "reviews_title" to "Đánh giá & Bình luận",
+            "rate_this_drama" to "Bạn thấy phim này thế nào? 🥰",
+            "submit_review" to "Gửi đánh giá cực xinh ✨",
+            "review_placeholder" to "Chia sẻ cảm xúc của bạn về bộ phim...",
+            "write_review_login" to "Vui lòng đăng nhập ở Hồ Sơ để gửi đánh giá nhé!",
+            "write_comment_login" to "Vui lòng đăng nhập ở Hồ Sơ để gửi bình luận nhé!",
+            "empty_reviews" to "Chưa có đánh giá nào. Hãy là người đầu tiên đánh giá nhé! 💖",
+            "toast_review_success" to "Gửi đánh giá thành công! Cảm ơn bạn yêu~ 🥰",
+            "toast_review_empty" to "Vui lòng nhập nội dung đánh giá!",
+            "play_settings" to "Cài đặt phát kịch",
+            "autoplay_next" to "Tự động phát tiếp",
+            "playback_speed_title" to "Tốc độ phát kịch"
         ),
         AppLanguage.ENGLISH to mapOf(
             "app_title" to "MovieBox",
@@ -296,7 +308,19 @@ object Localization {
             "btn_select_episode" to "Select Episode",
             "btn_share" to "Share",
             "episode_locked_desc" to "Permanently unlock this episode with only 10 coins to support creators.",
-            "watch_ad_30" to "Watch ad (+30 coins)"
+            "watch_ad_30" to "Watch ad (+30 coins)",
+            "reviews_title" to "Ratings & Reviews",
+            "rate_this_drama" to "What do you think of this drama? 🥰",
+            "submit_review" to "Submit Review ✨",
+            "review_placeholder" to "Share your thoughts about this drama...",
+            "write_review_login" to "Please log in on Profile tab to write a review!",
+            "write_comment_login" to "Please log in on Profile tab to write a comment!",
+            "empty_reviews" to "No reviews yet. Be the first to review! 💖",
+            "toast_review_success" to "Review submitted successfully! Thank you cutie~ 🥰",
+            "toast_review_empty" to "Please enter review content!",
+            "play_settings" to "Playback Settings",
+            "autoplay_next" to "Auto-play next",
+            "playback_speed_title" to "Playback speed"
         ),
         AppLanguage.CHINESE to mapOf(
             "app_title" to "MovieBox",
@@ -415,7 +439,19 @@ object Localization {
             "ad_desc_premium" to "立即在 Google Play 下载 MovieBox 应用程序，解锁完整短剧集！",
             "category_upcoming" to "即将上线",
             "category_female" to "女生",
-            "category_male" to "男生"
+            "category_male" to "男生",
+            "reviews_title" to "评分与评论",
+            "rate_this_drama" to "你觉得这部剧怎么样？🥰",
+            "submit_review" to "提交评价 ✨",
+            "review_placeholder" to "分享你对该剧的想法...",
+            "write_review_login" to "请先在个人中心登录以发表评论！",
+            "write_comment_login" to "请先在个人中心登录以发表评论！",
+            "empty_reviews" to "暂无评论，快来发布第一条吧！💖",
+            "toast_review_success" to "评价提交成功！谢谢你，亲爱的~ 🥰",
+            "toast_review_empty" to "请输入评价内容！",
+            "play_settings" to "播放设置",
+            "autoplay_next" to "自动播放下一集",
+            "playback_speed_title" to "播放速度"
         ),
         AppLanguage.SPANISH to mapOf(
             "app_title" to "MovieBox",

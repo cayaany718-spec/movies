@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
@@ -73,6 +74,7 @@ fun PlayerScreen(
     val currentDrama by viewModel.currentDrama.collectAsStateWithLifecycle()
     val currentEpisode by viewModel.currentEpisode.collectAsStateWithLifecycle()
     val userProfile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+    val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
     val commentsMap by viewModel.commentsMap.collectAsStateWithLifecycle()
 
     if (currentDrama == null || currentEpisode == null) {
@@ -175,6 +177,9 @@ fun PlayerScreen(
     // UI overlays
     var showCommentsSheet by remember { mutableStateOf(false) }
     var showEpisodesSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
+
+    val heartBursts = remember { mutableStateListOf<HeartBurst>() }
 
     // Simulated Ad state
     var isAdRunning by remember { mutableStateOf(false) }
@@ -381,7 +386,24 @@ fun PlayerScreen(
                             }
                         )
                     }
-                    .clickable { showPlayerControls = !showPlayerControls }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { showPlayerControls = !showPlayerControls },
+                            onDoubleTap = { offset ->
+                                val newHeart = HeartBurst(
+                                    id = System.currentTimeMillis(),
+                                    x = offset.x,
+                                    y = offset.y
+                                )
+                                heartBursts.add(newHeart)
+                                scope.launch {
+                                    delay(800)
+                                    heartBursts.remove(newHeart)
+                                }
+                                viewModel.toggleFavorite(drama.id)
+                            }
+                        )
+                    }
             ) {
                 // VideoView Wrapper
                 AndroidView(
@@ -451,6 +473,44 @@ fun PlayerScreen(
                             modifier = Modifier.size(40.dp)
                         )
                     }
+                }
+
+                // 2.5. Cute HeartBurst popping animations over the video player
+                heartBursts.forEach { heart ->
+                    var startAnim by remember { mutableStateOf(false) }
+                    LaunchedEffect(heart.id) {
+                        startAnim = true
+                    }
+
+                    val scaleVal by animateFloatAsState(
+                        targetValue = if (startAnim) 1.6f else 0.7f,
+                        animationSpec = tween(durationMillis = 800)
+                    )
+                    val yVal by animateFloatAsState(
+                        targetValue = if (startAnim) -160f else 0f,
+                        animationSpec = tween(durationMillis = 800)
+                    )
+                    val alphaVal by animateFloatAsState(
+                        targetValue = if (startAnim) 0f else 1f,
+                        animationSpec = tween(durationMillis = 800)
+                    )
+
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "Double-tap Heart Burst",
+                        tint = PrimaryCoral,
+                        modifier = Modifier
+                            .offset(
+                                x = (heart.x / LocalContext.current.resources.displayMetrics.density).dp - 24.dp,
+                                y = (heart.y / LocalContext.current.resources.displayMetrics.density).dp - 24.dp + yVal.dp
+                            )
+                            .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = scaleVal
+                                scaleY = scaleVal
+                                alpha = alphaVal
+                            }
+                    )
                 }
             }
         }
@@ -761,6 +821,49 @@ fun PlayerScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+
+                // Playback Settings Gear Button (Upgrade 3)
+                val settingsInteraction = remember { MutableInteractionSource() }
+                val isSettingsPressed by settingsInteraction.collectIsPressedAsState()
+                val settingsButtonScale by animateFloatAsState(
+                    targetValue = if (isSettingsPressed) 0.85f else 1.0f,
+                    animationSpec = spring(stiffness = 500f),
+                    label = "settingsButtonScale"
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = settingsButtonScale
+                            scaleY = settingsButtonScale
+                        }
+                        .clickable(
+                            interactionSource = settingsInteraction,
+                            indication = null
+                        ) { showSettingsSheet = true }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .background(Color.Black.copy(alpha = 0.5f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = viewModel.getString("play_settings"),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = viewModel.getString("play_settings"),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
@@ -989,6 +1092,23 @@ fun PlayerScreen(
                     showEpisodesSheet = false
                 },
                 onClose = { showEpisodesSheet = false }
+            )
+        }
+
+        // 10.5. Playback Settings Bottom Sheet (Upgrade 3)
+        if (showSettingsSheet) {
+            SettingsDrawerSheet(
+                playbackSpeed = playbackSpeed,
+                isAutoPlayEnabled = isAutoPlayEnabled,
+                viewModel = viewModel,
+                onPlaybackSpeedChange = { newSpeed ->
+                    playbackSpeed = newSpeed
+                    showSettingsSheet = false
+                },
+                onAutoPlayToggle = { toggled ->
+                    isAutoPlayEnabled = toggled
+                },
+                onClose = { showSettingsSheet = false }
             )
         }
 
@@ -1494,6 +1614,9 @@ fun CommentsDrawerSheet(
     onAddComment: (String, String) -> Unit,
     onClose: () -> Unit
 ) {
+    val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
+    val userProfile by viewModel.currentUserProfile.collectAsStateWithLifecycle()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1583,79 +1706,98 @@ fun CommentsDrawerSheet(
             Divider(color = Color.White.copy(alpha = 0.08f))
 
             // 2. Input container for writing comments
-            var authorName by remember { mutableStateOf("") }
             var commentText by remember { mutableStateOf("") }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF1E1E22))
-                    .padding(12.dp)
-                    .navigationBarsPadding()
-            ) {
-                // Name Input
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = authorName,
-                        onValueChange = { authorName = it },
-                        placeholder = { Text(viewModel.getString("your_name_placeholder"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f)) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .testTag("comment_author_input"),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryCoral,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 12.sp)
-                    )
-
-                    // Post trigger
-                    Button(
-                        onClick = {
-                            if (authorName.isNotBlank() && commentText.isNotBlank()) {
-                                onAddComment(authorName, commentText)
-                                commentText = ""
-                            }
-                        },
-                        modifier = Modifier
-                            .height(40.dp)
-                            .testTag("post_comment_button"),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryCoral),
-                        shape = RoundedCornerShape(6.dp),
-                        enabled = authorName.isNotBlank() && commentText.isNotBlank()
-                    ) {
-                        Text(viewModel.getString("send"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Comment Content Input
-                OutlinedTextField(
-                    value = commentText,
-                    onValueChange = { commentText = it },
-                    placeholder = { Text(viewModel.getString("input_comment"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f)) },
+            if (!isLoggedIn) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("comment_text_input"),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryCoral,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 12.sp)
-                )
+                        .background(Color(0xFF1E1E22))
+                        .padding(16.dp)
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "💌 ${viewModel.getString("write_comment_login")}",
+                        color = PrimaryCoral,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                val nickname = userProfile?.nickname ?: "Người xem 🦊"
+                val avatarEmoji = userProfile?.avatarEmoji ?: "🦊"
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E1E22))
+                        .padding(12.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Small info row showing active profile
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            text = "💬 Đang bình luận dưới tên: $nickname",
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = avatarEmoji,
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Comment Content Input
+                        OutlinedTextField(
+                            value = commentText,
+                            onValueChange = { commentText = it },
+                            placeholder = { Text(viewModel.getString("input_comment"), fontSize = 12.sp, color = Color.White.copy(alpha = 0.4f)) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                                .testTag("comment_text_input"),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryCoral,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White
+                            ),
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 12.sp)
+                        )
+
+                        // Post trigger
+                        Button(
+                            onClick = {
+                                if (commentText.isNotBlank()) {
+                                    onAddComment(nickname, commentText)
+                                    commentText = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .height(40.dp)
+                                .testTag("post_comment_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryCoral),
+                            shape = RoundedCornerShape(12.dp),
+                            enabled = commentText.isNotBlank()
+                        ) {
+                            Text(viewModel.getString("send"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                    }
+                }
             }
         }
     }
@@ -1860,3 +2002,167 @@ fun EpisodesDrawerSheet(
         }
     }
 }
+
+// 6. PLAYBACK CONFIG SETTINGS DRAWER SHEET (Upgrade 3)
+@Composable
+fun SettingsDrawerSheet(
+    playbackSpeed: Float,
+    isAutoPlayEnabled: Boolean,
+    viewModel: DramaViewModel,
+    onPlaybackSpeedChange: (Float) -> Unit,
+    onAutoPlayToggle: (Boolean) -> Unit,
+    onClose: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.4f))
+            .clickable { onClose() }
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(Color(0xFF16161A))
+                .clickable(enabled = false) {}
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = null,
+                        tint = PrimaryCoral,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = viewModel.getString("play_settings"),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = Color.White.copy(alpha = 0.5f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            // Speed Control Option
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = viewModel.getString("playback_speed_title"),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                        val isSelected = playbackSpeed == speed
+                        val interaction = remember { MutableInteractionSource() }
+                        val isPressed by interaction.collectIsPressedAsState()
+                        val scale by animateFloatAsState(if (isPressed) 0.9f else 1.0f, label = "speed_scale")
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isSelected) PrimaryCoral.copy(alpha = 0.15f)
+                                    else Color.White.copy(alpha = 0.04f)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) PrimaryCoral else Color.White.copy(alpha = 0.08f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable(interactionSource = interaction, indication = null) {
+                                    onPlaybackSpeedChange(speed)
+                                }
+                                .padding(vertical = 10.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${speed}x",
+                                color = if (isSelected) PrimaryCoral else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Divider
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
+            )
+
+            // Auto-Play Switch Option
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = viewModel.getString("autoplay_next"),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Tự động tải tập tiếp theo khi tập cũ kết thúc",
+                        color = Color.White.copy(alpha = 0.4f),
+                        fontSize = 10.sp
+                    )
+                }
+
+                Switch(
+                    checked = isAutoPlayEnabled,
+                    onCheckedChange = { onAutoPlayToggle(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = PrimaryCoral,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.6f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.15f)
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+// 7. HEART BURST MODEL (Upgrade 2)
+data class HeartBurst(val id: Long, val x: Float, val y: Float)
