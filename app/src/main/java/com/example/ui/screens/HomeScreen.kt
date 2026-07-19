@@ -58,9 +58,14 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val dramas by viewModel.filteredDramas.collectAsStateWithLifecycle()
+    val allDramas by viewModel.allDramas.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val balance by viewModel.userBalance.collectAsStateWithLifecycle(initialValue = null)
     val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+
+    val newlyAddedDramas = remember(allDramas) {
+        allDramas.filter { (it.isNew || it.category.equals("Mới nhất", ignoreCase = true)) && !it.category.equals("Hoạt hình", ignoreCase = true) }
+    }
 
     // Main top tab: "drama" or "anime"
     var activeTopTab by remember { mutableStateOf("drama") }
@@ -363,6 +368,121 @@ fun HomeScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3.5. Newly Added (Mới nhất) horizontal row
+        if (activeTopTab == "drama" && (selectedCategory == "Phổ biến" || selectedCategory == "Tất cả") && newlyAddedDramas.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "✨ PHIM MỚI THÊM VÀO",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(PrimaryCoral)
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = "NEW",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        
+                        Text(
+                            text = "Xem tất cả ›",
+                            fontSize = 12.sp,
+                            color = PrimaryCoral,
+                            modifier = Modifier.clickable {
+                                viewModel.setCategory("Mới nhất")
+                            }
+                        )
+                    }
+                    
+                    LazyRow(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(newlyAddedDramas) { drama ->
+                            Box(
+                                modifier = Modifier
+                                    .width(110.dp)
+                                    .clickable { onNavigateToDetail(drama.id) }
+                            ) {
+                                Column {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(0.72f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF1C1C1F))
+                                    ) {
+                                        AsyncImage(
+                                            model = drama.coverUrl,
+                                            contentDescription = drama.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .background(
+                                                    color = PrimaryCoral,
+                                                    shape = RoundedCornerShape(bottomEnd = 8.dp)
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "MỚI",
+                                                color = Color.White,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = drama.title,
+                                        color = Color.White,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = drama.subtag,
+                                        color = Color.White.copy(alpha = 0.5f),
+                                        fontSize = 9.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

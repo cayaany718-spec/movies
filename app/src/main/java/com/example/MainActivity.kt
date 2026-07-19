@@ -1,5 +1,9 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -177,6 +181,9 @@ class MainActivity : ComponentActivity() {
           
           // Global Premium Billing Gateway
           PaymentDialog(viewModel = viewModel)
+          
+          // Global Notification Permission Dialog
+          NotificationPermissionDialog(viewModel = viewModel)
         }
       }
     }
@@ -343,6 +350,91 @@ fun AppUpdateDialog(
                     ) {
                         Text("Để sau", color = Color.White.copy(alpha = 0.6f))
                     }
+                }
+            },
+            containerColor = Color(0xFF1E1D24),
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+}
+
+@Composable
+fun NotificationPermissionDialog(
+    viewModel: DramaViewModel
+) {
+    val context = LocalContext.current
+    val showDialog by viewModel.showNotificationPermissionDialog.collectAsStateWithLifecycle()
+    
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.setShowNotificationPermissionDialog(false)
+        viewModel.markNotificationPermissionAsked()
+        if (isGranted) {
+            Toast.makeText(context, "Đã bật thông báo thành công! 🎉", Toast.LENGTH_SHORT).show()
+            viewModel.sendNewMovieNotification("Chào mừng đến với MovieBox", "Kịch tính")
+        } else {
+            Toast.makeText(context, "Bạn đã từ chối nhận thông báo.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkAndPromptNotificationPermission(context)
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                viewModel.setShowNotificationPermissionDialog(false)
+                viewModel.markNotificationPermissionAsked()
+            },
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "🎬 Nhận thông báo phim mới! 🎉",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            },
+            text = {
+                Text(
+                    text = "Hãy bật thông báo để không bỏ lỡ những bộ phim ngắn kịch tính, lôi cuốn nhất được cập nhật liên tục mỗi ngày từ MovieBox nhé! 🥰",
+                    fontSize = 13.sp,
+                    color = Color.White.copy(alpha = 0.85f),
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.setShowNotificationPermissionDialog(false)
+                            viewModel.markNotificationPermissionAsked()
+                            Toast.makeText(context, "Đã bật thông báo thành công! 🎉", Toast.LENGTH_SHORT).show()
+                            viewModel.sendNewMovieNotification("Chào mừng đến với MovieBox", "Kịch tính")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryCoral),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Đồng ý", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.setShowNotificationPermissionDialog(false)
+                        viewModel.markNotificationPermissionAsked()
+                    }
+                ) {
+                    Text("Để sau", color = Color.White.copy(alpha = 0.6f))
                 }
             },
             containerColor = Color(0xFF1E1D24),

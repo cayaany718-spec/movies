@@ -60,7 +60,8 @@ object ProductionFallbackData {
             isTrending = false,
             author = "Hào Môn Kịch",
             isDubbed = false,
-            subtag = "Thay da đổi thịt"
+            subtag = "Thay da đổi thịt",
+            isNew = true
         ),
         Drama(
             id = 5,
@@ -75,7 +76,8 @@ object ProductionFallbackData {
             isTrending = true,
             author = "SciFi Team",
             isDubbed = true,
-            subtag = "Báo thù"
+            subtag = "Báo thù",
+            isNew = true
         ),
         Drama(
             id = 6,

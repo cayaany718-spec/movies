@@ -498,10 +498,16 @@ fun MultiverseScreen(
                                             // Generate script
                                             val dramaTitle = selectedDrama?.title ?: "Tác phẩm"
                                             val eraName = eras.firstOrNull { it.id == selectedEra }?.name ?: "Kỷ Nguyên Mới"
-                                            val twistDesc = twists.firstOrNull { it.id == selectedTwist }?.desc ?: ""
 
-                                            generatedScriptTitle = "🎬 [Kịch Bản Đa Vũ Trụ] $dramaTitle chuyển thể $eraName"
-                                            generatedScriptText = generateScenarioText(dramaTitle, selectedEra, selectedTwist)
+                                            val aiScript = viewModel.generateMultiverseScript(dramaTitle, selectedEra, selectedTwist)
+                                            if (aiScript.isNotEmpty()) {
+                                                generatedScriptTitle = "🎬 [Kịch Bản Đa Vũ Trụ AI] $dramaTitle chuyển thể $eraName"
+                                                generatedScriptText = aiScript
+                                                Toast.makeText(context, "Đã tạo kịch bản 100% REAL bằng trí tuệ nhân tạo Gemini! 🤖✨", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                generatedScriptTitle = "🎬 [Kịch Bản Đa Vũ Trụ] $dramaTitle chuyển thể $eraName"
+                                                generatedScriptText = generateScenarioText(dramaTitle, selectedEra, selectedTwist)
+                                            }
 
                                             isGenerating = false
                                             showResult = true

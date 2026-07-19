@@ -14,7 +14,8 @@ data class Drama(
     val author: String = "MovieBox Studio",
     val isDubbed: Boolean = false,
     val subtag: String = "Báo thù",
-    val overlayBadge: String? = null
+    val overlayBadge: String? = null,
+    val isNew: Boolean = false
 )
 
 data class Episode(

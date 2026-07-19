@@ -105,14 +105,42 @@ interface UserBalanceDao {
 }
 
 // Room Database Definition
+@Entity(tableName = "support_tickets")
+data class SupportTicketEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val category: String,
+    val description: String,
+    val email: String,
+    val imageUri: String? = null,
+    val status: String = "Chờ tiếp nhận", // "Chờ tiếp nhận", "Đang xử lý", "Đã phản hồi"
+    val createdAt: Long = System.currentTimeMillis(),
+    val reply: String? = null
+)
+
+@Dao
+interface SupportTicketDao {
+    @Query("SELECT * FROM support_tickets ORDER BY createdAt DESC")
+    fun getAllTicketsFlow(): Flow<List<SupportTicketEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTicket(ticket: SupportTicketEntity): Long
+
+    @Query("UPDATE support_tickets SET reply = :reply, status = :status WHERE id = :id")
+    suspend fun updateReply(id: Int, reply: String, status: String)
+
+    @Query("DELETE FROM support_tickets WHERE id = :id")
+    suspend fun deleteTicket(id: Int)
+}
+
 @Database(
     entities = [
         FavoriteEntity::class,
         WatchHistoryEntity::class,
         UnlockedEpisodeEntity::class,
-        UserBalanceEntity::class
+        UserBalanceEntity::class,
+        SupportTicketEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -120,6 +148,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun watchHistoryDao(): WatchHistoryDao
     abstract fun unlockedEpisodeDao(): UnlockedEpisodeDao
     abstract fun userBalanceDao(): UserBalanceDao
+    abstract fun supportTicketDao(): SupportTicketDao
 
     companion object {
         @Volatile

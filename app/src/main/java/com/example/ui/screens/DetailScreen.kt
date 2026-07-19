@@ -76,6 +76,7 @@ fun DetailScreen(
     }
 
     val episodes = remember(dramaId) { viewModel.getEpisodesForDrama(dramaId) }
+    val isUpcoming = remember(drama) { drama.category.equals("Sắp ra mắt", ignoreCase = true) }
     val isFavorite by viewModel.isFavorite(dramaId).collectAsStateWithLifecycle(initialValue = false)
     val unlockedList by viewModel.unlockedEpisodes.collectAsStateWithLifecycle()
 
@@ -265,7 +266,9 @@ fun DetailScreen(
             // Play Episode 1 Button
             Button(
                 onClick = {
-                    if (episodes.isNotEmpty()) {
+                    if (isUpcoming) {
+                        Toast.makeText(context, "Phim này sắp ra mắt, vui lòng quay lại sau! 🎬🍿", Toast.LENGTH_SHORT).show()
+                    } else if (episodes.isNotEmpty()) {
                         viewModel.selectEpisode(drama, episodes.first())
                         onPlayEpisode(drama, episodes.first())
                     }
@@ -274,20 +277,22 @@ fun DetailScreen(
                     .weight(1.5f)
                     .height(48.dp)
                     .testTag("detail_play_now_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryCoral),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isUpcoming) Color(0xFF2C2C32) else PrimaryCoral
+                ),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.PlayArrow,
+                    imageVector = if (isUpcoming) Icons.Default.Lock else Icons.Default.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White
+                    tint = if (isUpcoming) Color.Gray else Color.White
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = viewModel.getString("watch_ep_1"),
+                    text = if (isUpcoming) "Sắp Ra Mắt ⏳" else viewModel.getString("watch_ep_1"),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = if (isUpcoming) Color.Gray else Color.White
                 )
             }
 
@@ -332,6 +337,41 @@ fun DetailScreen(
                     fontSize = 14.sp,
                     color = if (isFavorite) PrimaryCoral else MaterialTheme.colorScheme.onSurface
                 )
+            }
+        }
+
+        if (isUpcoming) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1416)),
+                border = BorderStroke(1.dp, PrimaryCoral.copy(alpha = 0.4f)),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("📢", fontSize = 24.sp)
+                    Column {
+                        Text(
+                            text = "THÔNG BÁO KHỞI CHIẾU",
+                            color = PrimaryCoral,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Bộ phim này đang trong giai đoạn hoàn thiện hậu kỳ chuyên nghiệp. Bấm 'Yêu thích' ở trên để nhận thông báo sớm nhất ngay khi phim phát hành!",
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
             }
         }
 
@@ -424,20 +464,27 @@ fun DetailScreen(
                                     }
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
-                                        if (isUnlocked) MaterialTheme.colorScheme.surfaceVariant
+                                        if (isUpcoming) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
+                                        else if (isUnlocked) MaterialTheme.colorScheme.surfaceVariant
                                         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     )
                                     .border(
                                         1.dp,
-                                        if (isUnlocked) Color.Transparent else PrimaryGold.copy(alpha = 0.4f),
+                                        if (isUpcoming) Color.Gray.copy(alpha = 0.2f)
+                                        else if (isUnlocked) Color.Transparent
+                                        else PrimaryGold.copy(alpha = 0.4f),
                                         RoundedCornerShape(8.dp)
                                     )
                                     .clickable(
                                         interactionSource = epInteraction,
                                         indication = androidx.compose.foundation.LocalIndication.current
                                     ) {
-                                        viewModel.selectEpisode(drama, episode)
-                                        onPlayEpisode(drama, episode)
+                                        if (isUpcoming) {
+                                            Toast.makeText(context, "Phim này sắp ra mắt, vui lòng quay lại sau! 🎬🍿", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            viewModel.selectEpisode(drama, episode)
+                                            onPlayEpisode(drama, episode)
+                                        }
                                     }
                                     .testTag("episode_selector_${episode.episodeNumber}"),
                                 contentAlignment = Alignment.Center
@@ -450,12 +497,21 @@ fun DetailScreen(
                                         text = "${episode.episodeNumber}",
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isUnlocked) MaterialTheme.colorScheme.onSurface else PrimaryGold
+                                        color = if (isUpcoming) Color.Gray
+                                                else if (isUnlocked) MaterialTheme.colorScheme.onSurface
+                                                else PrimaryGold
                                     )
 
                                     Spacer(modifier = Modifier.height(2.dp))
 
-                                    if (isUnlocked) {
+                                    if (isUpcoming) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Coming soon",
+                                            tint = Color.Gray,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    } else if (isUnlocked) {
                                         Text(
                                             text = if (episode.episodeNumber <= 3) viewModel.getString("free_status") else viewModel.getString("open_status"),
                                             fontSize = 9.sp,

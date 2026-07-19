@@ -118,7 +118,18 @@ fun AppNavigation(
                 viewModel = viewModel,
                 onNavigateToDetail = { dramaId ->
                     navController.navigate("detail/$dramaId")
+                },
+                onNavigateToSupport = {
+                    navController.navigate("support")
                 }
+            )
+        }
+
+        // Customer Support Screen
+        composable("support") {
+            SupportScreen(
+                viewModel = viewModel,
+                onNavigateBack = { navController.popBackStack() }
             )
         }
 

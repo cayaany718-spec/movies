@@ -69,6 +69,45 @@ fun DramaGridCard(
                 modifier = Modifier.fillMaxSize()
             )
 
+            // Top-Left status badge (MỚI or SẮP CHIẾU)
+            val isUpcoming = drama.category.equals("Sắp ra mắt", ignoreCase = true)
+            val isNewRelease = drama.isNew || drama.category.equals("Mới nhất", ignoreCase = true)
+            if (isUpcoming) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .background(
+                            color = Color(0xFFE5A93B), // Premium warm amber for upcoming
+                            shape = RoundedCornerShape(bottomEnd = 8.dp)
+                        )
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "SẮP CHIẾU",
+                        color = Color.Black,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            } else if (isNewRelease) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .background(
+                            color = Color(0xFFFF3B50), // Coral red for new release
+                            shape = RoundedCornerShape(bottomEnd = 8.dp)
+                        )
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "MỚI",
+                        color = Color.White,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             // Top-Right "Lồng tiếng" badge (Vietnamese custom)
             if (drama.isDubbed) {
                 Box(

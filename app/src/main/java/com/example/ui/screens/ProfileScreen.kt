@@ -69,6 +69,7 @@ import com.example.viewmodel.DramaViewModel
 fun ProfileScreen(
     viewModel: DramaViewModel,
     onNavigateToDetail: (Int) -> Unit,
+    onNavigateToSupport: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -158,9 +159,22 @@ fun ProfileScreen(
     
     // Dialog and settings states
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var notificationsEnabled by remember { mutableStateOf(true) }
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     var showHelpDialog by remember { mutableStateOf(false) }
     var feedbackText by remember { mutableStateOf("") }
+
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.setNotificationsEnabled(true)
+            Toast.makeText(context, "Đã bật thông báo thành công! 🎉", Toast.LENGTH_SHORT).show()
+            viewModel.sendNewMovieNotification("Chào mừng đến với MovieBox", "Kịch tính")
+        } else {
+            viewModel.setNotificationsEnabled(false)
+            Toast.makeText(context, "Để nhận thông báo phim mới, vui lòng cấp quyền trong Cài đặt hệ thống.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     // Collect top-up success flows to notify user with localization
     LaunchedEffect(viewModel) {
@@ -1048,10 +1062,27 @@ fun ProfileScreen(
                         }
                         Switch(
                             checked = notificationsEnabled,
-                            onCheckedChange = {
-                                notificationsEnabled = it
-                                val toastMsg = if (it) viewModel.getString("toast_notify_on") else viewModel.getString("toast_notify_off")
-                                Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+                            onCheckedChange = { isChecked ->
+                                if (isChecked) {
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+                                            context,
+                                            android.Manifest.permission.POST_NOTIFICATIONS
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                        if (!hasPermission) {
+                                            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            viewModel.setNotificationsEnabled(true)
+                                            Toast.makeText(context, viewModel.getString("toast_notify_on"), Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        viewModel.setNotificationsEnabled(true)
+                                        Toast.makeText(context, viewModel.getString("toast_notify_on"), Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    viewModel.setNotificationsEnabled(false)
+                                    Toast.makeText(context, viewModel.getString("toast_notify_off"), Toast.LENGTH_SHORT).show()
+                                }
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
@@ -1063,26 +1094,48 @@ fun ProfileScreen(
                         )
                     }
 
+                    if (notificationsEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.sendNewMovieNotification("Cô Vợ Đảm Đang Của Tổng Tài", "Kịch tính")
+                                    Toast.makeText(context, "Đã gửi thông báo thử nghiệm! 🔔", Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "🔔 Nhấn để thử thông báo",
+                                fontSize = 12.sp,
+                                color = PrimaryCoral,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Divider(color = BorderColor.copy(alpha = 0.5f))
+                    }
+
                     Divider(color = BorderColor)
 
                     // Help and feedback button
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showHelpDialog = true }
+                            .clickable { onNavigateToSupport() }
                             .padding(16.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.Feedback,
-                                contentDescription = "Góp ý",
+                                imageVector = Icons.Default.SupportAgent,
+                                contentDescription = "Chăm sóc khách hàng",
                                 tint = Color.White.copy(alpha = 0.8f)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = viewModel.getString("settings_feedback"),
+                                text = "Hỗ trợ & Chăm sóc khách hàng 24/7",
                                 fontSize = 14.sp,
                                 color = Color.White
                             )

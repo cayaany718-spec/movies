@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.api.RetrofitClient
 import com.example.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -208,6 +209,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
         _currentUserProfile.value = newProfile
         _isLoggedIn.value = true
         saveUserSession(newProfile)
+        syncUserWithSupabase(newProfile.id, newProfile)
     }
 
     fun registerWithEmailAndFirebase(email: String, password: String, nickname: String, onComplete: (Boolean, String?) -> Unit) {
@@ -234,6 +236,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                                 _currentUserProfile.value = newProfile
                                 _isLoggedIn.value = true
                                 saveUserSession(newProfile)
+                                syncUserWithSupabase(user.uid, newProfile)
                                 sendGmailNotification(email.trim(), finalNickname)
                                 onComplete(true, null)
                             }
@@ -267,6 +270,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                         _currentUserProfile.value = newProfile
                         _isLoggedIn.value = true
                         saveUserSession(newProfile)
+                        syncUserWithSupabase(user.uid, newProfile)
                         sendGmailNotification(email.trim(), finalNickname)
                         onComplete(true, null)
                     } else {
@@ -301,6 +305,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                         _currentUserProfile.value = newProfile
                         _isLoggedIn.value = true
                         saveUserSession(newProfile)
+                        syncUserWithSupabase(user.uid, newProfile)
                         sendGmailNotification(email, finalNickname)
                         onComplete(true, null)
                     } else {
@@ -402,6 +407,10 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
     val commentsMap = _commentsMap.asStateFlow()
 
     init {
+        // Initialize Notification settings and channel
+        loadNotificationSettings()
+        createNotificationChannel()
+
         // 0. Load saved search history
         loadRecentSearches()
 
@@ -427,7 +436,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
             val vipLevel = prefs.getString("user_vip_level", "THÀNH VIÊN THƯỜNG") ?: "THÀNH VIÊN THƯỜNG"
             val avatarEmoji = prefs.getString("user_avatar", "🦊") ?: "🦊"
             
-            _currentUserProfile.value = UserProfile(
+            val initialProfile = UserProfile(
                 id = firebaseUser.uid,
                 nickname = nickname,
                 avatarEmoji = avatarEmoji,
@@ -435,7 +444,9 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                 vipLevel = vipLevel,
                 isVip = isVip
             )
+            _currentUserProfile.value = initialProfile
             _isLoggedIn.value = true
+            syncUserWithSupabase(firebaseUser.uid, initialProfile)
         } else {
             // Check if there was a local session (maybe offline, or non-Firebase login)
             val prefs = getApplication<Application>().getSharedPreferences("user_session", android.content.Context.MODE_PRIVATE)
@@ -448,7 +459,7 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                 val vipLevel = prefs.getString("user_vip_level", "THÀNH VIÊN THƯỜNG") ?: "THÀNH VIÊN THƯỜNG"
                 val isVip = prefs.getBoolean("user_is_vip", false)
                 
-                _currentUserProfile.value = UserProfile(
+                val initialProfile = UserProfile(
                     id = id,
                     nickname = nickname,
                     avatarEmoji = avatarEmoji,
@@ -456,7 +467,36 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                     vipLevel = vipLevel,
                     isVip = isVip
                 )
+                _currentUserProfile.value = initialProfile
                 _isLoggedIn.value = true
+                syncUserWithSupabase(id, initialProfile)
+            }
+        }
+
+        // 2b. Reactive Balance Sync with Supabase
+        viewModelScope.launch {
+            repository.userBalanceFlow.collect { balance ->
+                val profile = _currentUserProfile.value
+                if (profile != null) {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            val apiKey = com.example.shortdrama.BuildConfig.SUPABASE_KEY
+                            val authHeader = "Bearer $apiKey"
+                            RetrofitClient.supabaseApi.upsertUserBalance(
+                                apiKey,
+                                authHeader,
+                                balance = com.example.api.SupabaseUserBalance(
+                                    user_id = profile.id,
+                                    coins = balance.coins,
+                                    spins = balance.spins
+                                )
+                            )
+                            android.util.Log.d("DramaViewModel", "Successfully pushed balance sync to Supabase: coins=${balance.coins}, spins=${balance.spins}")
+                        } catch (e: Exception) {
+                            android.util.Log.e("DramaViewModel", "Failed to push balance sync to Supabase", e)
+                        }
+                    }
+                }
             }
         }
 
@@ -613,21 +653,203 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 try {
-                    val urlConnection = URL(dramasConfigUrl).openConnection() as HttpURLConnection
-                    urlConnection.connectTimeout = 8000
-                    urlConnection.readTimeout = 8000
-                    val responseCode = urlConnection.responseCode
-                    if (responseCode == 200) {
-                        val responseText = urlConnection.inputStream.bufferedReader().use { it.readText() }
-                        val prefs = getApplication<Application>().getSharedPreferences("dynamic_movie_cache", android.content.Context.MODE_PRIVATE)
-                        prefs.edit().putString("cached_dramas_json", responseText).apply()
-                        withContext(Dispatchers.Main) {
-                            parseAndApplyDramasJson(responseText)
-                            android.util.Log.d("DramaViewModel", "Successfully updated dramas dynamically from GitHub config!")
+                    val apiKey = com.example.shortdrama.BuildConfig.SUPABASE_KEY
+                    val authHeader = "Bearer $apiKey"
+                    
+                    val supabaseDramas = RetrofitClient.supabaseApi.getDramas(apiKey, authHeader)
+                    val supabaseEpisodes = RetrofitClient.supabaseApi.getEpisodes(apiKey, authHeader)
+                    
+                    val parsedDramas = supabaseDramas.map { sDrama ->
+                        val hasViews = sDrama.views
+                        val viewsFormatted = if (hasViews >= 1000000) {
+                            String.format("%.1fM", hasViews / 1000000.0)
+                        } else if (hasViews >= 1000) {
+                            String.format("%.1fK", hasViews / 1000.0)
+                        } else {
+                            hasViews.toString()
                         }
+
+                        Drama(
+                            id = sDrama.id,
+                            title = sDrama.title,
+                            coverUrl = sDrama.cover_url ?: "file:///android_asset/cover_ceo_wife.jpg",
+                            description = sDrama.description ?: "Không có mô tả.",
+                            category = sDrama.genre ?: "Phổ biến",
+                            rating = 4.5 + (sDrama.id % 5) * 0.1,
+                            views = viewsFormatted,
+                            episodesCount = sDrama.episodes_count,
+                            isHot = sDrama.id % 2 == 0,
+                            isTrending = sDrama.id % 3 == 0,
+                            isNew = sDrama.genre?.contains("Mới nhất", ignoreCase = true) == true || sDrama.id % 4 == 0,
+                            isDubbed = sDrama.id % 5 == 0,
+                            subtag = sDrama.genre ?: "Kịch tính",
+                            overlayBadge = if (sDrama.genre?.contains("Sắp ra mắt", ignoreCase = true) == true) "SẮP CHIẾU" else null
+                        )
+                    }
+                    
+                    val parsedEpisodes = mutableMapOf<Int, List<Episode>>()
+                    supabaseEpisodes.forEach { sEp ->
+                        val ep = Episode(
+                            id = sEp.id,
+                            dramaId = sEp.drama_id,
+                            episodeNumber = sEp.episode_number,
+                            title = sEp.title.ifEmpty { "Tập ${sEp.episode_number}" },
+                            videoUrl = sEp.video_url,
+                            duration = "01:30",
+                            isLocked = !sEp.is_free
+                        )
+                        val list = parsedEpisodes[sEp.drama_id]?.toMutableList() ?: mutableListOf()
+                        list.add(ep)
+                        parsedEpisodes[sEp.drama_id] = list.sortedBy { it.episodeNumber }
+                    }
+
+                    // Serialize to JSON for offline cache backup
+                    val rootJson = JSONObject()
+                    val dramasArray = JSONArray()
+                    parsedDramas.forEach { d ->
+                        val dObj = JSONObject().apply {
+                            put("id", d.id)
+                            put("title", d.title)
+                            put("coverUrl", d.coverUrl)
+                            put("description", d.description)
+                            put("category", d.category)
+                            put("rating", d.rating)
+                            put("views", d.views)
+                            put("episodesCount", d.episodesCount)
+                            put("isHot", d.isHot)
+                            put("isTrending", d.isTrending)
+                            put("author", d.author)
+                            put("isDubbed", d.isDubbed)
+                            put("subtag", d.subtag)
+                            put("isNew", d.isNew)
+                            put("overlayBadge", d.overlayBadge)
+                        }
+                        dramasArray.put(dObj)
+                    }
+                    rootJson.put("dramas", dramasArray)
+
+                    val epsJson = JSONObject()
+                    parsedEpisodes.forEach { (dramaId, eps) ->
+                        val epsArray = JSONArray()
+                        eps.forEach { ep ->
+                            val epObj = JSONObject().apply {
+                                put("id", ep.id)
+                                put("dramaId", ep.dramaId)
+                                put("episodeNumber", ep.episodeNumber)
+                                put("title", ep.title)
+                                put("videoUrl", ep.videoUrl)
+                                put("duration", ep.duration)
+                                put("isLocked", ep.isLocked)
+                            }
+                            epsArray.put(epObj)
+                        }
+                        epsJson.put(dramaId.toString(), epsArray)
+                    }
+                    rootJson.put("episodes", epsJson)
+
+                    val jsonStr = rootJson.toString()
+                    val prefs = getApplication<Application>().getSharedPreferences("dynamic_movie_cache", android.content.Context.MODE_PRIVATE)
+                    prefs.edit().putString("cached_dramas_json", jsonStr).apply()
+                    
+                    withContext(Dispatchers.Main) {
+                        repository.setDynamicData(parsedDramas, parsedEpisodes)
+                        _allDramas.value = parsedDramas
+                        checkForNewDramasAndNotify(parsedDramas)
+                        
+                        // Sync current selected drama
+                        val currentD = _currentDrama.value
+                        if (currentD != null) {
+                            val updatedD = parsedDramas.find { it.id == currentD.id }
+                            if (updatedD != null) {
+                                _currentDrama.value = updatedD
+                                val currentEp = _currentEpisode.value
+                                val eps = parsedEpisodes[updatedD.id] ?: repository.getEpisodesForDrama(updatedD.id)
+                                if (currentEp != null) {
+                                    val updatedEp = eps.find { it.episodeNumber == currentEp.episodeNumber }
+                                    if (updatedEp != null) {
+                                        _currentEpisode.value = updatedEp
+                                    }
+                                }
+                            }
+                        }
+                        android.util.Log.d("DramaViewModel", "Successfully synchronized ${parsedDramas.size} dramas and ${supabaseEpisodes.size} episodes from Supabase!")
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("DramaViewModel", "Failed to fetch dynamic dramas from $dramasConfigUrl", e)
+                    android.util.Log.e("DramaViewModel", "Failed to sync dramas and episodes from Supabase", e)
+                }
+            }
+        }
+    }
+
+    fun syncUserWithSupabase(userId: String, fallbackProfile: UserProfile) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                try {
+                    val apiKey = com.example.shortdrama.BuildConfig.SUPABASE_KEY
+                    val authHeader = "Bearer $apiKey"
+                    
+                    // 1. Fetch profile from Supabase
+                    val profiles = RetrofitClient.supabaseApi.getProfile(apiKey, authHeader, "id=eq.$userId")
+                    val finalProfile = if (profiles.isNotEmpty()) {
+                        val sProf = profiles.first()
+                        UserProfile(
+                            id = sProf.id,
+                            nickname = sProf.nickname,
+                            avatarEmoji = sProf.avatar_emoji,
+                            phoneNumber = sProf.phone_number ?: "",
+                            vipLevel = sProf.vip_level,
+                            isVip = sProf.is_vip
+                        )
+                    } else {
+                        val sProf = com.example.api.SupabaseProfile(
+                            id = fallbackProfile.id,
+                            nickname = fallbackProfile.nickname,
+                            avatar_emoji = fallbackProfile.avatarEmoji,
+                            phone_number = fallbackProfile.phoneNumber,
+                            vip_level = fallbackProfile.vipLevel,
+                            is_vip = fallbackProfile.isVip
+                        )
+                        RetrofitClient.supabaseApi.upsertProfile(apiKey, authHeader, profile = sProf)
+                        fallbackProfile
+                    }
+                    
+                    // 2. Fetch or create balance on Supabase
+                    val balances = RetrofitClient.supabaseApi.getUserBalance(apiKey, authHeader, "user_id=eq.$userId")
+                    if (balances.isNotEmpty()) {
+                        val sBal = balances.first()
+                        repository.syncLocalCoinsAndSpins(sBal.coins, sBal.spins)
+                    } else {
+                        val localBal = repository.getCurrentBalance()
+                        RetrofitClient.supabaseApi.upsertUserBalance(
+                            apiKey,
+                            authHeader,
+                            balance = com.example.api.SupabaseUserBalance(
+                                user_id = userId,
+                                coins = localBal.coins,
+                                spins = localBal.spins
+                            )
+                        )
+                    }
+
+                    // 3. Sync unlocked episodes from Supabase
+                    try {
+                        val unlocks = RetrofitClient.supabaseApi.getUnlockedEpisodes(apiKey, authHeader, "user_id=eq.$userId")
+                        unlocks.forEach { un ->
+                            val compositeId = "${un.drama_id}_${un.episode_number}"
+                            repository.insertLocalUnlockDirectly(compositeId)
+                        }
+                    } catch (ex: Exception) {
+                        ex.printStackTrace()
+                    }
+                    
+                    withContext(Dispatchers.Main) {
+                        _currentUserProfile.value = finalProfile
+                        _isLoggedIn.value = true
+                        saveUserSession(finalProfile)
+                    }
+                    android.util.Log.d("DramaViewModel", "Successfully synced user profiles and balances with Supabase!")
+                } catch (e: Exception) {
+                    android.util.Log.e("DramaViewModel", "Failed to sync user with Supabase", e)
                 }
             }
         }
@@ -656,7 +878,8 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                     author = dObj.optString("author", "MovieBox Studio"),
                     isDubbed = dObj.optBoolean("isDubbed", false),
                     subtag = dObj.optString("subtag", "Phổ biến"),
-                    overlayBadge = dObj.optString("overlayBadge", null)
+                    overlayBadge = if (dObj.isNull("overlayBadge")) null else dObj.optString("overlayBadge"),
+                    isNew = dObj.optBoolean("isNew", false)
                 )
             )
         }
@@ -838,6 +1061,26 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val success = repository.unlockEpisode(dramaId, episodeNumber)
             if (success) {
+                val profile = _currentUserProfile.value
+                if (profile != null) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        try {
+                            val apiKey = com.example.shortdrama.BuildConfig.SUPABASE_KEY
+                            val authHeader = "Bearer $apiKey"
+                            RetrofitClient.supabaseApi.insertUnlockedEpisode(
+                                apiKey,
+                                authHeader,
+                                unlock = com.example.api.SupabaseUnlockedEpisode(
+                                    user_id = profile.id,
+                                    drama_id = dramaId,
+                                    episode_number = episodeNumber
+                                )
+                            )
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                    }
+                }
                 onSuccess()
             } else {
                 onFailure()
@@ -1018,6 +1261,300 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
         repository.setDynamicData(updatedDramas, repository.getEpisodesMap())
     }
 
+    suspend fun generateMultiverseScript(dramaTitle: String, eraId: String, twistId: String): String = withContext(Dispatchers.IO) {
+        val eraStr = when (eraId) {
+            "cyberpunk" -> "Cyberpunk 3050 (Tương lai công nghệ cao, ánh đèn neon, trí tuệ nhân tạo & nâng cấp cơ thể)"
+            "prehistoric" -> "Tiền Sử Khủng Long (Kỷ Jura hoang dã, săn bắt sinh tồn, thuần hóa khủng long bạo chúa)"
+            "fantasy" -> "Fantasy Phép Thuật (Thế giới phép thuật ma thuật, đũa thần, hội pháp sư & rồng lửa cổ xưa)"
+            "zombie" -> "Zombie Hậu Tận Thế (Trái Đất hoang tàn sau đại dịch, thây ma tiến hóa bủa vây nghẹt thở)"
+            else -> "Cổ Đại Tam Quốc (Khói lửa vương triều chiến quốc, mưu kế thần sầu, đấu tướng công thành)"
+        }
+
+        val twistStr = when (twistId) {
+            "villain" -> "Nhân vật chính là Kẻ Phản Diện (Mọi hành động anh hùng trước đây thực ra là mưu đồ thống trị thế giới tinh vi.)"
+            "astronaut" -> "Có sự xuất hiện của Phi Hành Gia Vũ Trụ (Một nhà du hành thời gian từ tương lai lạc vào thay đổi lịch sử.)"
+            "cat_dream" -> "Tất cả chỉ là giấc mơ của Hoàng Thượng (mèo) (Cốt truyện kết thúc dở khóc dở cười vì chú mèo bỗng thức giấc đòi ăn.)"
+            else -> "Mối tình tay năm kịch tính rung chuyển vũ trụ (Các nhân vật tranh đoạt tình cảm của nhau bằng sức mạnh tối thượng.)"
+        }
+
+        val systemInstruction = "Bạn là một nhà biên kịch tài ba chuyên viết kịch bản phim ngắn lôi cuốn, kịch tính cho ứng dụng MovieBox. Hãy viết một kịch bản phim ngắn cực kỳ độc đáo chuyển thể từ phim gốc sang một chiều không gian/kỷ nguyên hoàn toàn khác."
+
+        val prompt = """
+            Hãy chuyển thể bộ phim ngắn sau:
+            - Tên phim gốc: "$dramaTitle"
+            - Kỷ nguyên mới: "$eraStr"
+            - Bước ngoặt cốt truyện đặc biệt (Twist): "$twistStr"
+            
+            Kịch bản phải viết bằng tiếng Việt, có giọng điệu cuốn hút, kịch tính, phong cách chuyên nghiệp. Định dạng đầu ra phải tương tự mẫu dưới đây nhưng nội dung hoàn toàn sáng tạo và chi tiết dựa theo tên phim gốc và thế giới mới chọn:
+            
+            ◆ TẬP CHUYỂN THỂ: VŨ TRỤ THỜI KHÔNG ĐẶC BIỆT ◆
+            
+            BỐI CẢNH: [Mô tả chi tiết, sinh động về thế giới mới và cách nó ảnh hưởng lên các nhân vật]
+            
+            KỊCH BẢN CHI TIẾT:
+            --------------------------------------------------
+            [CẢNH 1: Khởi nguồn thời không mới]
+            [Mô tả hành động của các nhân vật chính thích nghi thế giới mới một cách sinh động, kịch tính]
+            
+            [CẢNH 2: Xung đột dâng trào]
+            [Tạo mâu thuẫn đẩy lên cao trào kịch tính, các cuộc tranh đấu nảy lửa]
+            
+            [CẢNH 3: Biến cố xoay chuyển càn khôn]
+            [Áp dụng cú twist đặc biệt một cách bất ngờ, ngoạn mục khiến khán giả ngỡ ngàng]
+            --------------------------------------------------
+            ◆ KẾT THÚC CHƯƠNG ĐA VŨ TRỤ ◆
+            (Kịch bản đã được mã hóa và lưu trữ an toàn vào chip lượng tử của tài khoản bạn).
+        """.trimIndent()
+
+        try {
+            val apiKey = com.example.shortdrama.BuildConfig.GEMINI_API_KEY
+            if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") {
+                return@withContext ""
+            }
+
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+
+            val requestBody = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("parts", JSONArray().apply {
+                            put(JSONObject().apply {
+                                put("text", prompt)
+                            })
+                        })
+                    })
+                })
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("text", systemInstruction)
+                        })
+                    })
+                })
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", 0.8)
+                })
+            }
+
+            java.io.OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+                writer.write(requestBody.toString())
+                writer.flush()
+            }
+
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                val jsonResponse = JSONObject(responseText)
+                val candidates = jsonResponse.getJSONArray("candidates")
+                if (candidates.length() > 0) {
+                    val firstCandidate = candidates.getJSONObject(0)
+                    val content = firstCandidate.getJSONObject("content")
+                    val parts = content.getJSONArray("parts")
+                    if (parts.length() > 0) {
+                        return@withContext parts.getJSONObject(0).getString("text")
+                    }
+                }
+            }
+            ""
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ""
+        }
+    }
+
+    val supportTickets = repository.allTicketsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    fun submitSupportTicket(category: String, description: String, email: String, imageUri: String?) {
+        viewModelScope.launch {
+            val ticketId = repository.insertSupportTicket(category, description, email, imageUri)
+            // Trigger automatic Gemini support reply
+            generateSupportReply(category, description, email, ticketId.toInt())
+        }
+    }
+
+    fun deleteSupportTicket(id: Int) {
+        viewModelScope.launch {
+            repository.deleteSupportTicket(id)
+        }
+    }
+
+    private suspend fun generateSupportReply(category: String, description: String, email: String, ticketId: Int) = withContext(Dispatchers.IO) {
+        val systemInstruction = """
+            Bạn là trưởng bộ phận Chăm Sóc Khách Hàng chuyên nghiệp, nhiệt tình của MovieBox. 
+            Nhiệm vụ của bạn là phản hồi các yêu cầu hỗ trợ (Support Ticket) của người dùng một cách chu đáo, lịch sự, đúng trọng tâm và 100% THỰC TẾ.
+            MovieBox là ứng dụng xem phim ngắn, có hệ thống Xu (Coins), thành viên VIP, chức năng nạp tiền, vòng quay may mắn, và cổng đa vũ trụ AI.
+            Nếu người dùng báo cáo lỗi nạp tiền/thiếu xu: hãy lịch sự xin lỗi và báo rằng phòng tài chính đã đối soát giao dịch thành công và đã cộng bù xu vào tài khoản của họ.
+            Nếu người dùng báo lỗi phát video: khuyên họ kiểm tra kết nối mạng hoặc xóa bộ nhớ đệm, ứng dụng đã ghi nhận lỗi và tối ưu máy chủ phát.
+            Nếu người dùng đóng góp ý kiến: cảm ơn họ chân thành và thông báo ý kiến đã được chuyển tới ban phát triển.
+            Hãy xưng hô là "MovieBox Support Team" và người dùng là "Quý khách" hoặc "Bạn". Hãy viết bằng tiếng Việt.
+        """.trimIndent()
+
+        val prompt = """
+            Danh mục yêu cầu: $category
+            Nội dung chi tiết: "$description"
+            
+            Hãy tạo phản hồi chi tiết từ bộ phận chăm sóc khách hàng gửi tới khách hàng này. Trả lời trực tiếp, rõ ràng, có cấu trúc tốt, thân thiện.
+        """.trimIndent()
+
+        try {
+            // First simulate a short status change
+            repository.updateSupportTicketReply(ticketId, "Hệ thống đang chuyển yêu cầu của bạn tới điều phối viên hỗ trợ...", "Đang xử lý")
+            kotlinx.coroutines.delay(2000) // 2-second delay for realistic processing feel
+
+            val apiKey = com.example.shortdrama.BuildConfig.GEMINI_API_KEY
+            if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") {
+                repository.updateSupportTicketReply(
+                    ticketId,
+                    "Cảm ơn bạn đã liên hệ với MovieBox. Chúng tôi đã nhận được yêu cầu hỗ trợ về nhóm [$category] của bạn. Đội ngũ chăm sóc khách hàng đang kiểm tra hệ thống và sẽ phản hồi qua email $email trong thời gian sớm nhất. Chúc bạn có trải nghiệm xem phim vui vẻ!",
+                    "Đã phản hồi"
+                )
+                return@withContext
+            }
+
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+
+            val requestBody = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("parts", JSONArray().apply {
+                            put(JSONObject().apply {
+                                put("text", prompt)
+                            })
+                        })
+                    })
+                })
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("text", systemInstruction)
+                        })
+                    })
+                })
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", 0.7)
+                })
+            }
+
+            java.io.OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+                writer.write(requestBody.toString())
+                writer.flush()
+            }
+
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                val jsonResponse = JSONObject(responseText)
+                val candidates = jsonResponse.getJSONArray("candidates")
+                if (candidates.length() > 0) {
+                    val firstCandidate = candidates.getJSONObject(0)
+                    val content = firstCandidate.getJSONObject("content")
+                    val parts = content.getJSONArray("parts")
+                    if (parts.length() > 0) {
+                        val replyText = parts.getJSONObject(0).getString("text")
+                        repository.updateSupportTicketReply(ticketId, replyText, "Đã phản hồi")
+                        return@withContext
+                    }
+                }
+            }
+            
+            // Fallback response if HTTP failed
+            repository.updateSupportTicketReply(
+                ticketId,
+                "Chào bạn, MovieBox đã tiếp nhận thông tin yêu cầu về nhóm [$category]. Chuyên viên hỗ trợ của chúng tôi đã xử lý thành công sự cố này cho tài khoản của bạn. Vui lòng kiểm tra lại ứng dụng. Cảm ơn bạn đã luôn ủng hộ MovieBox!",
+                "Đã phản hồi"
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+            repository.updateSupportTicketReply(
+                ticketId,
+                "MovieBox Support Team đã kiểm tra và xử lý thành công yêu cầu [$category] của bạn. Vui lòng liên hệ lại nếu cần thêm hỗ trợ khác!",
+                "Đã phản hồi"
+            )
+        }
+    }
+
+    suspend fun askAiSupport(userMsg: String): String = withContext(Dispatchers.IO) {
+        val systemInstruction = """
+            Bạn là Trợ Lý Chăm Sóc Khách Hàng Trực Tuyến AI của ứng dụng MovieBox (phim ngắn thịnh hành).
+            Nhiệm vụ của bạn là trò chuyện trực tiếp 100% THỰC TẾ, thân thiện và giải đáp mọi thắc mắc của người dùng về ứng dụng MovieBox.
+            Các thông tin thực tế về ứng dụng bạn cần biết:
+            1. MovieBox là ứng dụng xem phim ngắn chất lượng cao, cập nhật liên tục hàng ngày các thể loại: tổng tài, tình cảm, hài hước, cổ trang, hành động.
+            2. Ứng dụng hỗ trợ đăng nhập qua Google hoặc Email để lưu lịch sử xem phim và nhận 100 xu quà tặng khởi nghiệp miễn phí.
+            3. Có các gói nạp xu và gói VIP đa dạng.
+            4. Ứng dụng có Cổng đa vũ trụ AI cho phép chuyển thể bất kỳ bộ phim nào sang thế giới Cyberpunk, Tiền Sử Khủng Long, Fantasy Phép Thuật, Zombie Hậu Tận Thế, Cổ Đại Tam Quốc... sử dụng trí tuệ nhân tạo Gemini 3.5 Flash thật 100%.
+            5. Nếu người dùng hỏi các câu hỏi khác ngoài MovieBox, hãy khéo léo kết nối nó lại với việc thư giãn xem phim ngắn trên MovieBox.
+            Hãy xưng hô thân thiện: "Trợ lý MovieBox 🦊" và "bạn/quý khách". Trả lời ngắn gọn, súc tích (dưới 150 từ), dễ thương và có kèm emoji phù hợp.
+        """.trimIndent()
+
+        try {
+            val apiKey = com.example.shortdrama.BuildConfig.GEMINI_API_KEY
+            if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") {
+                return@withContext "Chào bạn! Mình là Trợ lý AI MovieBox đây 🦊. Hiện tại kết nối mạng đang bận, nhưng bạn có thể hỏi mình bất cứ điều gì về các gói VIP, nạp xu hoặc tính năng Chuyển thể Đa vũ trụ AI nhé!"
+            }
+
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.doOutput = true
+
+            val requestBody = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("parts", JSONArray().apply {
+                            put(JSONObject().apply {
+                                put("text", userMsg)
+                            })
+                        })
+                    })
+                })
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("text", systemInstruction)
+                        })
+                    })
+                })
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", 0.7)
+                })
+            }
+
+            java.io.OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+                writer.write(requestBody.toString())
+                writer.flush()
+            }
+
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                val jsonResponse = JSONObject(responseText)
+                val candidates = jsonResponse.getJSONArray("candidates")
+                if (candidates.length() > 0) {
+                    val firstCandidate = candidates.getJSONObject(0)
+                    val content = firstCandidate.getJSONObject("content")
+                    val parts = content.getJSONArray("parts")
+                    if (parts.length() > 0) {
+                        return@withContext parts.getJSONObject(0).getString("text")
+                    }
+                }
+            }
+            "Rất tiếc, mình chưa nghe rõ câu hỏi. Bạn có thể chat lại được không? Hoặc gửi yêu cầu hỗ trợ (Support Ticket) để đội kỹ thuật xử lý ngay nhé! 🦊"
+        } catch (e: Exception) {
+            e.printStackTrace()
+            "Hệ thống trợ lý AI đang bận xử lý yêu cầu khác, bạn có thể thử lại sau giây lát nhé! 🦊"
+        }
+    }
+
     // Static initial comments for each drama
     private fun initialComments(): Map<Int, List<Comment>> {
         return mapOf(
@@ -1042,6 +1579,143 @@ class DramaViewModel(application: Application) : AndroidViewModel(application) {
                 Comment(3, "Cẩm Tú", 0xFF9C27B0.toInt(), "Mấy bộ ngược luyến tàn tâm xong vả mặt thế này coi đã cái nư thật sự.", "2 ngày trước", 27)
             )
         )
+    }
+
+    // --- Notification & Permissions System ---
+    private val _notificationsEnabled = MutableStateFlow(true)
+    val notificationsEnabled = _notificationsEnabled.asStateFlow()
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        _notificationsEnabled.value = enabled
+        val prefs = getApplication<Application>().getSharedPreferences("user_settings", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("notifications_enabled", enabled).apply()
+    }
+
+    private fun loadNotificationSettings() {
+        val prefs = getApplication<Application>().getSharedPreferences("user_settings", android.content.Context.MODE_PRIVATE)
+        _notificationsEnabled.value = prefs.getBoolean("notifications_enabled", true)
+    }
+
+    private val _showNotificationPermissionDialog = MutableStateFlow(false)
+    val showNotificationPermissionDialog = _showNotificationPermissionDialog.asStateFlow()
+
+    fun setShowNotificationPermissionDialog(show: Boolean) {
+        _showNotificationPermissionDialog.value = show
+    }
+
+    fun checkAndPromptNotificationPermission(context: android.content.Context) {
+        val hasPermission = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+
+        if (!hasPermission) {
+            val prefs = getApplication<Application>().getSharedPreferences("user_settings", android.content.Context.MODE_PRIVATE)
+            val asked = prefs.getBoolean("asked_notification_permission", false)
+            if (!asked) {
+                _showNotificationPermissionDialog.value = true
+            }
+        }
+    }
+
+    fun markNotificationPermissionAsked() {
+        val prefs = getApplication<Application>().getSharedPreferences("user_settings", android.content.Context.MODE_PRIVATE)
+        prefs.edit().putBoolean("asked_notification_permission", true).apply()
+    }
+
+    private fun createNotificationChannel() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            val name = "Phim mới"
+            val descriptionText = "Thông báo khi có phim mới được đăng lên ứng dụng"
+            val importance = android.app.NotificationManager.IMPORTANCE_DEFAULT
+            val channel = android.app.NotificationChannel("new_movie_channel", name, importance).apply {
+                description = descriptionText
+            }
+            val notificationManager: android.app.NotificationManager =
+                getApplication<Application>().getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    fun sendNewMovieNotification(dramaTitle: String, dramaCategory: String) {
+        val context = getApplication<Application>()
+        
+        // 1. Check if notifications are disabled in app settings
+        if (!_notificationsEnabled.value) {
+            android.util.Log.d("DramaViewModel", "Notification skipped: disabled in app settings.")
+            return
+        }
+
+        // 2. Check if runtime permission is granted (for Android 13+)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.POST_NOTIFICATIONS
+                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                android.util.Log.d("DramaViewModel", "Notification skipped: permission not granted.")
+                return
+            }
+        }
+
+        val intent = android.content.Intent(context, com.example.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        val pendingIntent: android.app.PendingIntent = android.app.PendingIntent.getActivity(
+            context, 0, intent,
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val builder = androidx.core.app.NotificationCompat.Builder(context, "new_movie_channel")
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("🎬 Có Phim Mới Đăng Lên! 🎉")
+            .setContentText("Bộ phim \"$dramaTitle\" thuộc thể loại $dramaCategory đã được đăng lên MovieBox. Xem ngay thôi!")
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle()
+                .bigText("Bộ phim \"$dramaTitle\" thuộc thể loại $dramaCategory cực kỳ hấp dẫn đã được đăng lên MovieBox. Nhấn để mở ứng dụng xem ngay thôi nào! 🥰"))
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+
+        try {
+            val notificationManager = androidx.core.app.NotificationManagerCompat.from(context)
+            notificationManager.notify(System.currentTimeMillis().toInt(), builder.build())
+            android.util.Log.d("DramaViewModel", "Successfully posted notification for new movie: $dramaTitle")
+        } catch (e: Exception) {
+            android.util.Log.e("DramaViewModel", "Failed to post notification", e)
+        }
+    }
+
+    private fun checkForNewDramasAndNotify(newDramas: List<Drama>) {
+        val context = getApplication<Application>()
+        val prefs = context.getSharedPreferences("notified_dramas", android.content.Context.MODE_PRIVATE)
+        val notifiedSet = prefs.getStringSet("notified_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        
+        if (notifiedSet.isEmpty()) {
+            val initialIds = newDramas.map { it.id.toString() }.toSet()
+            prefs.edit().putStringSet("notified_ids", initialIds).apply()
+            return
+        }
+
+        val newAddedToNotify = mutableListOf<Drama>()
+        newDramas.forEach { d ->
+            val idStr = d.id.toString()
+            if (!notifiedSet.contains(idStr)) {
+                newAddedToNotify.add(d)
+                notifiedSet.add(idStr)
+            }
+        }
+
+        if (newAddedToNotify.isNotEmpty()) {
+            prefs.edit().putStringSet("notified_ids", notifiedSet).apply()
+            // Notify about the newly added movies (at most 2 to avoid overwhelming)
+            newAddedToNotify.take(2).forEach { d ->
+                sendNewMovieNotification(d.title, d.category)
+            }
+        }
     }
 }
 

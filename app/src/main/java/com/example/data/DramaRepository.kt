@@ -10,6 +10,27 @@ class DramaRepository(context: Context) {
     private val watchHistoryDao = db.watchHistoryDao()
     private val unlockedEpisodeDao = db.unlockedEpisodeDao()
     private val userBalanceDao = db.userBalanceDao()
+    private val supportTicketDao = db.supportTicketDao()
+
+    val allTicketsFlow: Flow<List<SupportTicketEntity>> = supportTicketDao.getAllTicketsFlow()
+
+    suspend fun insertSupportTicket(category: String, description: String, email: String, imageUri: String?): Long {
+        val ticket = SupportTicketEntity(
+            category = category,
+            description = description,
+            email = email,
+            imageUri = imageUri
+        )
+        return supportTicketDao.insertTicket(ticket)
+    }
+
+    suspend fun updateSupportTicketReply(ticketId: Int, reply: String, status: String) {
+        supportTicketDao.updateReply(ticketId, reply, status)
+    }
+
+    suspend fun deleteSupportTicket(ticketId: Int) {
+        supportTicketDao.deleteTicket(ticketId)
+    }
 
     private var dynamicDramas: List<Drama> = ProductionFallbackData.dramas
     private var dynamicEpisodes: Map<Int, List<Episode>> = ProductionFallbackData.episodes
@@ -237,6 +258,20 @@ class DramaRepository(context: Context) {
         val updatedBalance = balance.copy(coins = balance.coins + amount)
         userBalanceDao.updateBalance(updatedBalance)
         return amount
+    }
+
+    suspend fun getCurrentBalance(): UserBalanceEntity {
+        return userBalanceDao.getBalance() ?: UserBalanceEntity()
+    }
+
+    suspend fun syncLocalCoinsAndSpins(coins: Int, spins: Int) {
+        val balance = userBalanceDao.getBalance() ?: UserBalanceEntity()
+        val updatedBalance = balance.copy(coins = coins, spins = spins)
+        userBalanceDao.updateBalance(updatedBalance)
+    }
+
+    suspend fun insertLocalUnlockDirectly(compositeId: String) {
+        unlockedEpisodeDao.insertUnlock(UnlockedEpisodeEntity(compositeId))
     }
 
     // --- Administrator Backdoor Methods ---
